@@ -1,0 +1,45 @@
+# Builds the unsigned executables, for forks and branches that have no SignPath
+# access. Signed releases still come from release.yml.
+name: Build
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build
+        run: |
+          cmake --preset release
+          if ($LASTEXITCODE -ne 0) { throw 'configure failed' }
+          cmake --build --preset release
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+
+      - name: Trackpad checks
+        run: |
+          cmake --build build\release --config Release --target TrackpadDirectionProbe
+          if ($LASTEXITCODE -ne 0) { throw 'probe build failed' }
+          & build\release\Release\TrackpadDirectionProbe.exe
+          if ($LASTEXITCODE -ne 0) { throw 'trackpad checks failed' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SteamlessController-unsigned
+          if-no-files-found: error
+          path: |
+            build\release\Release\SteamlessController.exe
+            build\release\Release\SteamlessDeviceCycle.exe
+            build\release\Release\ViGEmBusProbe.exe
