@@ -379,6 +379,16 @@ R"HTML(
         </div>
       </div>
     </div>
+    <div class="row mode-row" id="smooth-row-LPAD">
+      <div class="row-top">
+        <span class="pos-label">Smoothing</span>
+        <div class="connector"></div>
+        <div class="speed-wrap">
+          <input type="range" id="smooth-LPAD" class="speed-slider" min="0" max="100" step="5" aria-label="Left trackpad smoothing" title="Higher is steadier, but the cursor trails your thumb more">
+          <span class="speed-val" id="smooth-val-LPAD">20%</span>
+        </div>
+      </div>
+    </div>
     <div class="row mode-row" id="diag-row-LPAD">
       <div class="row-top">
         <span class="pos-label">Diagonals</span>
@@ -420,6 +430,16 @@ R"HTML(
         <div class="speed-wrap">
           <input type="range" id="speed-RPAD" class="speed-slider">
           <span class="speed-val" id="speed-val-RPAD">1x</span>
+        </div>
+      </div>
+    </div>
+    <div class="row mode-row" id="smooth-row-RPAD">
+      <div class="row-top">
+        <span class="pos-label">Smoothing</span>
+        <div class="connector"></div>
+        <div class="speed-wrap">
+          <input type="range" id="smooth-RPAD" class="speed-slider" min="0" max="100" step="5" aria-label="Right trackpad smoothing" title="Higher is steadier, but the cursor trails your thumb more">
+          <span class="speed-val" id="smooth-val-RPAD">20%</span>
         </div>
       </div>
     </div>
@@ -680,6 +700,9 @@ var DEFAULT_SPEEDS = {LPAD:100,RPAD:100};
 // reporter settled; a list that rounded either of them away would move a
 // setting somebody had already chosen.
 var SPEED_STOPS = [10,15,25,35,50,75,100,150,200,300,400];
+// Pointer smoothing, 0 (off) to 100. Keep in step with kSmoothingDefault in
+// TrackpadConfig.h.
+var DEFAULT_SMOOTHS = {LPAD:20,RPAD:20};
 var DEFAULT_PLATFORM = 'xbox';
 
 // ---- State ----
@@ -695,6 +718,8 @@ var diags = {LPAD:'eight',RPAD:'eight'};
 // Scroll speed per pad, kept for every pad for the same reason as the two
 // above: switching modes back and forth must not lose the choice.
 var speeds = {LPAD:100,RPAD:100};
+// Pointer smoothing per pad, kept for every pad like the rest.
+var smooths = {LPAD:20,RPAD:20};
 var platform = 'xbox';
 // This game follows the default profile's controls instead of carrying its
 // own. Only ever true for a game — the default has nothing to follow.
@@ -790,7 +815,7 @@ var runningOpen = false;
 // Each profile is a flat object: one entry per bindable row id, plus
 // "<pad>mode" for each trackpad's movement mode. Flat because the JSON
 // reader on the C++ side matches "key":"value" pairs without nesting.
-var PROFILES = {'':{platform:'xbox',L4:'leftMouse',L5:'none',R4:'leftMouse',R5:'none',QAM:'none',LPAD:'none',RPAD:'leftMouse',LPADmode:'scroll',RPADmode:'pointer',LPADdir:'natural',RPADdir:'natural',LPADspeed:'100',RPADspeed:'100',LPADdiag:'eight',RPADdiag:'eight',LPADtouch:'none',RPADtouch:'none',LPADup:'Up',LPADdown:'Down',LPADleft:'Left',LPADright:'Right',RPADup:'Up',RPADdown:'Down',RPADleft:'Left',RPADright:'Right'}};
+var PROFILES = {'':{platform:'xbox',L4:'leftMouse',L5:'none',R4:'leftMouse',R5:'none',QAM:'none',LPAD:'none',RPAD:'leftMouse',LPADmode:'scroll',RPADmode:'pointer',LPADdir:'natural',RPADdir:'natural',LPADspeed:'100',RPADspeed:'100',LPADsmooth:'20',RPADsmooth:'20',LPADdiag:'eight',RPADdiag:'eight',LPADtouch:'none',RPADtouch:'none',LPADup:'Up',LPADdown:'Down',LPADleft:'Left',LPADright:'Right',RPADup:'Up',RPADdown:'Down',RPADleft:'Left',RPADright:'Right'}};
 var currentGame = '';
 var comboOpen = false;
 var comboQuery = '';
@@ -1055,6 +1080,18 @@ function setSpeed(padId,value){
   var out=document.getElementById('speed-val-'+padId);
   if(out) out.textContent=speedLabel(speeds[padId]);
 }
+// Unlike a speed, zero is a real value here (off); only something unparseable
+// is unset.
+function clampSmooth(padId,value){
+  var v=parseInt(value,10);
+  if(isNaN(v)) return DEFAULT_SMOOTHS[padId];
+  return Math.max(0,Math.min(100,v));
+}
+function setSmooth(padId,value){
+  smooths[padId]=clampSmooth(padId,value);
+  var out=document.getElementById('smooth-val-'+padId);
+  if(out) out.textContent=smooths[padId]===0?'Off':smooths[padId]+'%';
+}
 function setDiag(padId,diagId){
   diags[padId]=diagId;
 }
@@ -1063,12 +1100,13 @@ function resetDefaults(){
   platform=DEFAULT_PLATFORM;
   bindings={};
   ROWS.forEach(function(r){bindings[r.id]=DEFAULTS[r.id];});
-  modes={}; dirs={}; diags={}; speeds={};
+  modes={}; dirs={}; diags={}; speeds={}; smooths={};
   PADS.forEach(function(p){
     modes[p]=DEFAULT_MODES[p];
     dirs[p]=DEFAULT_DIRS[p];
     diags[p]=DEFAULT_DIAGS[p];
     speeds[p]=DEFAULT_SPEEDS[p];
+    smooths[p]=DEFAULT_SMOOTHS[p];
   });
   triggerReset();
   rumbleReset();
@@ -1095,6 +1133,7 @@ function currentProfile(){
     p[x+'dir']=dirs[x];
     p[x+'diag']=diags[x];
     p[x+'speed']=String(speeds[x]);
+    p[x+'smooth']=String(smooths[x]);
   });
   triggerToProfile(p);
   rumbleToProfile(p);
@@ -1119,7 +1158,7 @@ function loadProfileInto(p){
   ROWS.forEach(function(r){
     bindings[r.id]=p.hasOwnProperty(r.id)?p[r.id]:DEFAULTS[r.id];
   });
-  modes={}; dirs={}; diags={}; speeds={};
+  modes={}; dirs={}; diags={}; speeds={}; smooths={};
   PADS.forEach(function(x){
     modes[x]=p.hasOwnProperty(x+'mode')?p[x+'mode']:DEFAULT_MODES[x];
     dirs[x] =p.hasOwnProperty(x+'dir') ?p[x+'dir'] :DEFAULT_DIRS[x];
@@ -1127,6 +1166,7 @@ function loadProfileInto(p){
     // clampSpeed turns a missing key into the default, so this needs no
     // hasOwnProperty guard of its own.
     speeds[x]=clampSpeed(x,p[x+'speed']);
+    smooths[x]=clampSmooth(x,p[x+'smooth']);
   });
   triggerFromProfile(p);
   rumbleFromProfile(p);
@@ -1459,6 +1499,9 @@ function renderModeSelects(){
     // Goes through setSpeed so the readout beside the slider is written by the
     // one function that owns it, rather than by two that can drift apart.
     setSpeed(padId,speeds[padId]);
+    var smoothSel=document.getElementById('smooth-'+padId);
+    if(smoothSel) smoothSel.value=smooths[padId];
+    setSmooth(padId,smooths[padId]);
   });
   renderPadRows();
   renderTriggerSelects();
@@ -1475,6 +1518,8 @@ function renderPadRows(){
     var speedRow=document.getElementById('speed-row-'+padId);
     // Pointer speed shares the slider scroll already had (#129).
     if(speedRow) speedRow.style.display=(mode==='scroll'||mode==='pointer')?'':'none';
+    var smoothRow=document.getElementById('smooth-row-'+padId);
+    if(smoothRow) smoothRow.style.display=(mode==='pointer')?'':'none';
     var diagRow=document.getElementById('diag-row-'+padId);
     if(diagRow) diagRow.style.display=(mode==='dpad')?'':'none';
     // Only a directional pad splits its surface, so only it needs explaining.
@@ -1601,6 +1646,10 @@ PADS.forEach(function(padId){
   // The slider's value is a stop index; setSpeed wants the percentage.
   if(speedSel) speedSel.addEventListener('input',function(e){
     setSpeed(padId,SPEED_STOPS[parseInt(e.target.value,10)]);
+  });
+  var smoothSel=document.getElementById('smooth-'+padId);
+  if(smoothSel) smoothSel.addEventListener('input',function(e){
+    setSmooth(padId,e.target.value);
   });
 });
 
@@ -3181,6 +3230,11 @@ void RemapWindow::OnWebMessage(const std::wstring& raw) {
             // "unset" the registry uses and lands on the default.
             s.scrollSpeed = ScrollSpeedFromDword(static_cast<uint32_t>(
                 std::strtoul(JsonStr(msg, id + "speed").c_str(), nullptr, 10)));
+            // Zero is off here, so absent has to be told apart from it.
+            const std::string smooth = JsonStr(msg, id + "smooth");
+            s.smoothing = smooth.empty() ? kSmoothingDefault
+                : ClampSmoothing(static_cast<uint32_t>(
+                      std::strtoul(smooth.c_str(), nullptr, 10)));
             s.diagonals = DiagonalModeFromId(JsonStr(msg, id + "diag"));
             s.touch     = BackButtonBinding::FromId(JsonStr(msg, id + "touch"));
             s.up        = BackButtonBinding::FromId(JsonStr(msg, id + "up"));
@@ -3336,6 +3390,7 @@ std::wstring RemapWindow::ProfileJson(const ControllerProfile& p) {
                L"\"" + k + L"mode\":\"" + narrow(TrackpadModeId(s.mode)) + L"\","
                L"\"" + k + L"dir\":\"" + narrow(ScrollDirectionId(s.scrollDir)) + L"\","
                L"\"" + k + L"speed\":\"" + std::to_wstring(s.scrollSpeed) + L"\","
+               L"\"" + k + L"smooth\":\"" + std::to_wstring(s.smoothing) + L"\","
                L"\"" + k + L"diag\":\"" + narrow(DiagonalModeId(s.diagonals)) + L"\","
                L"\"" + k + L"touch\":\"" + wid(s.touch) + L"\","
                L"\"" + k + L"up\":\"" + wid(s.up) + L"\","

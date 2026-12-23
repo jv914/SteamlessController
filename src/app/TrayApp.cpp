@@ -2106,7 +2106,7 @@ void TrayApp::LoadSettings() {
             pad.click = BackButtonBinding::FromAction(BackButtonAction::LeftMouseButton);
         }
     } else {
-        // Both pads carry the same twelve settings under different prefixes.
+        // Both pads carry the same settings under different prefixes.
         // The direction and touch values are absent from anything written
         // before the directional modes existed, and their defaults here match
         // TrackpadSettings' own so those profiles read back as an
@@ -2122,6 +2122,8 @@ void TrayApp::LoadSettings() {
             pad.click     = binding(L"Click", BackButtonAction::None);
             pad.scrollDir = ScrollDirectionFromDword(readDw(name(L"ScrollDir").c_str(), 0));
             pad.scrollSpeed = ScrollSpeedFromDword(readDw(name(L"ScrollSpeed").c_str(), 0));
+            // Zero is off here, so absent has to be told apart from it.
+            pad.smoothing = ClampSmoothing(readDw(name(L"Smoothing").c_str(), kSmoothingDefault));
             pad.touch     = binding(L"Touch", BackButtonAction::None);
             pad.up        = binding(L"Up",    BackButtonAction::DPadUp);
             pad.down      = binding(L"Down",  BackButtonAction::DPadDown);
@@ -2226,6 +2228,7 @@ void TrayApp::SaveSettings() {
         writeDw(name(L"Click").c_str(),     pad.click.Pack());
         writeDw(name(L"ScrollDir").c_str(), static_cast<DWORD>(pad.scrollDir));
         writeDw(name(L"ScrollSpeed").c_str(), pad.scrollSpeed);
+        writeDw(name(L"Smoothing").c_str(), pad.smoothing);
         writeDw(name(L"Touch").c_str(),     pad.touch.Pack());
         writeDw(name(L"Up").c_str(),        pad.up.Pack());
         writeDw(name(L"Down").c_str(),      pad.down.Pack());

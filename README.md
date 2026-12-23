@@ -11,6 +11,7 @@ When **Steamless Mode** is active, the app disables the controller's built-in ke
 - Supports all connection modes! Puck, wired, and Bluetooth!
 - Runs alongside Steam! No need to close Steam to toggle modes or force you to use your PC in a weird way.
 - Brand new extensive remapping controls for back buttons and trackpads. Save custom mappings and load them per game!
+- **Smoothing** for a trackpad used as a mouse, like Steam Input's: steadies the cursor against thumb jitter. Set per trackpad and per game, 0 to 100%, shown when Movement Mode is Mouse Pointer.
 - Use a trackpad as a **directional pad** — press its outer edge for a direction and its middle for a button of its own — or as a **single button**. Each direction, the click and a tap are all rebindable.
 - Enable/Disable manually, or use new auto modes to turn on / off when it makes sense.
 - **Steam + Y turns the controller off**, just like it does under Steam (puck and Bluetooth; a controller on a cable is powered by it and stays on).

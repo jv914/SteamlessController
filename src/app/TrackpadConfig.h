@@ -113,6 +113,25 @@ inline uint32_t ScrollSpeedFromDword(uint32_t v) {
     return v == 0 ? kScrollSpeedDefault : ClampScrollSpeed(v);
 }
 
+// How heavily a pad in pointer mode is smoothed, 0 to 100 — the counterpart of
+// Steam Input's Smoothing slider: higher is steadier, and trails the finger by
+// more. 0 is off, and is a real value, so as with rumble a reader has to give
+// the default for an absent one rather than for zero.
+//
+// One percent is one millisecond of filter time constant, so the default trails
+// a moving finger by 20ms and the maximum by 100ms. Valve does not publish the
+// filter behind its slider, so the scale is this app's own.
+inline constexpr uint32_t kSmoothingDefault = 20;
+inline constexpr uint32_t kSmoothingMax     = 100;
+
+inline constexpr uint32_t ClampSmoothing(uint32_t v) {
+    return v > kSmoothingMax ? kSmoothingMax : v;
+}
+
+inline constexpr float SmoothingTimeConstantMs(uint32_t percent) {
+    return static_cast<float>(ClampSmoothing(percent));
+}
+
 // Whether a directional pad's diagonals press two directions at once (what a
 // real d-pad does, and what makes diagonal movement in a game possible) or
 // resolve to the nearer single direction (steadier for menus). Eight-way is
@@ -254,6 +273,8 @@ struct TrackpadSettings {
     ScrollDirection   scrollDir = ScrollDirection::Natural;
     // ScrollWheel and MousePointer, as a percentage — see kScrollSpeedDefault.
     uint32_t          scrollSpeed = kScrollSpeedDefault;
+    // MousePointer only — see kSmoothingDefault.
+    uint32_t          smoothing = kSmoothingDefault;
     BackButtonBinding click     = BackButtonBinding::FromAction(BackButtonAction::None);
     // Fires while a finger rests on the pad, whatever the pad's mode is doing
     // with movement. Deliberately not zoned like the click: touch and click
@@ -272,7 +293,7 @@ struct TrackpadSettings {
 
     bool operator==(const TrackpadSettings& o) const {
         return mode == o.mode && scrollDir == o.scrollDir && click == o.click
-            && scrollSpeed == o.scrollSpeed
+            && scrollSpeed == o.scrollSpeed && smoothing == o.smoothing
             && touch == o.touch && up == o.up && down == o.down
             && left == o.left && right == o.right && diagonals == o.diagonals;
     }

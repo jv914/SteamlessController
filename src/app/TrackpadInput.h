@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstddef>
+#include "PointerSmoother.h"
 #include "TrackpadConfig.h"
 
 // What ONE physical trackpad's finger position means. One instance per pad, so
@@ -29,12 +30,20 @@ public:
     // kScrollSpeedDefault. Clamped here rather than trusted, since it arrives
     // from the registry.
     void SetScrollSpeed(uint32_t percent) { m_scrollSpeed = ClampScrollSpeed(percent); }
+    // Pointer mode only — see kSmoothingDefault.
+    void SetSmoothing(uint32_t percent) {
+        m_smoother.SetTimeConstantMs(SmoothingTimeConstantMs(percent));
+    }
     void SetDiagonals(DiagonalMode d);
 
     // `pressed` is whether the pad is being pressed, worked out from contact
     // area by the caller — the firmware's click bit reports fewer than half of
     // them. See kPadPressArea.
     void Update(const uint8_t* buf, size_t n, bool pressed);
+    // Pays out movement smoothing is still holding when no report has arrived
+    // to do it. Without this a controller that goes quiet mid-glide would leave
+    // the rest to come out as a jump on its next report.
+    void Settle();
     void Reset();
 
     // Which directions this pad is pressing right now, as PadDir bits. Always
@@ -77,6 +86,9 @@ private:
     int16_t  m_prevY     = 0;
     float    m_remX      = 0.0f;  // sub-pixel movement carry
     float    m_remY      = 0.0f;
+    PointerSmoother m_smoother;
+    std::chrono::steady_clock::time_point m_lastPointerAt{};
+    bool     m_havePointerTime = false;
     float    m_scrollRemX = 0.0f;  // sub-detent scroll carry
     float    m_scrollRemY = 0.0f;
 

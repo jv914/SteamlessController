@@ -32,6 +32,8 @@ void TrackpadInput::Reset() {
     m_prevY      = 0;
     m_remX       = 0.0f;
     m_remY       = 0.0f;
+    m_smoother.Reset();
+    m_havePointerTime = false;
     m_scrollRemX = 0.0f;
     m_scrollRemY = 0.0f;
     m_haveRef    = false;
@@ -79,8 +81,22 @@ void TrackpadInput::UpdatePointer(int dx, int dy) {
     // is the built-in feel, so a pad that never touched the setting moves as it
     // always did.
     const float sensitivity = SENSITIVITY * (static_cast<float>(m_scrollSpeed) / 100.0f);
-    const float fx = static_cast<float>(dx) * sensitivity + m_remX;
-    const float fy = static_cast<float>(dy) * sensitivity + m_remY;
+
+    // Runs on every report, moving or not, because smoothing pays movement out
+    // after the finger has stopped or lifted.
+    const auto  now  = std::chrono::steady_clock::now();
+    const float dtMs = m_havePointerTime
+        ? std::chrono::duration<float, std::milli>(now - m_lastPointerAt).count()
+        : 0.0f;
+    m_lastPointerAt   = now;
+    m_havePointerTime = true;
+
+    float sx = 0.0f, sy = 0.0f;
+    m_smoother.Step(static_cast<float>(dx) * sensitivity,
+                    static_cast<float>(dy) * sensitivity, dtMs, sx, sy);
+
+    const float fx = sx + m_remX;
+    const float fy = sy + m_remY;
     const LONG  ix = static_cast<LONG>(fx);
     const LONG  iy = static_cast<LONG>(fy);
     m_remX = fx - static_cast<float>(ix);
@@ -312,6 +328,11 @@ void TrackpadInput::NoteJump(const uint8_t* buf, size_t n, int dx, int dy) {
                     sinceFrameMs, area, TrackpadModeId(m_mode));
 }
 
+void TrackpadInput::Settle() {
+    if (m_mode == TrackpadMode::MousePointer && !m_smoother.Idle())
+        UpdatePointer(0, 0);
+}
+
 void TrackpadInput::Update(const uint8_t* buf, size_t n, bool pressed) {
     // Only three modes read the pad's position at all. A pad set to None or
     // feeding the DS4 touchpad has nothing for this class to work out, and a
@@ -343,19 +364,19 @@ void TrackpadInput::Update(const uint8_t* buf, size_t n, bool pressed) {
         return;
     }
 
+    int dxRaw = 0, dyRaw = 0;
     if (touching && m_touching) {
-        const int dxRaw = static_cast<int>(x - m_prevX);
-        const int dyRaw = static_cast<int>(y - m_prevY);
+        dxRaw = static_cast<int>(x - m_prevX);
+        dyRaw = static_cast<int>(y - m_prevY);
         NoteJump(buf, n, dxRaw, dyRaw);
-        if (dxRaw != 0 || dyRaw != 0) {
-            if (m_mode == TrackpadMode::MousePointer) {
-                // Pad Y grows upward, screen Y grows downward.
-                UpdatePointer(dxRaw, -dyRaw);
-            } else {
-                // Raw deltas — UpdateScroll owns the direction convention.
-                UpdateScroll(dxRaw, dyRaw);
-            }
-        }
+    }
+
+    if (m_mode == TrackpadMode::MousePointer) {
+        // Pad Y grows upward, screen Y grows downward.
+        UpdatePointer(dxRaw, -dyRaw);
+    } else if (dxRaw != 0 || dyRaw != 0) {
+        // Raw deltas — UpdateScroll owns the direction convention.
+        UpdateScroll(dxRaw, dyRaw);
     }
 
     if (touching) { m_prevX = x; m_prevY = y; }

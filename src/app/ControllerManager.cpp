@@ -644,8 +644,9 @@ std::vector<std::wstring> ControllerManager::UnheldDockPaths() const {
 static std::string DescribePad(const TrackpadSettings& pad) {
     switch (pad.mode) {
     case TrackpadMode::MousePointer: {
-        char buf[48];
-        snprintf(buf, sizeof(buf), "pointer (speed %u%%)", pad.scrollSpeed);
+        char buf[64];
+        snprintf(buf, sizeof(buf), "pointer (speed %u%%, smoothing %u%%)",
+                 pad.scrollSpeed, pad.smoothing);
         return buf;
     }
     case TrackpadMode::DS4Touchpad:   return "ds4 touchpad";
@@ -733,6 +734,8 @@ void ControllerManager::ApplyPadSettings(Slot& slot) {
     slot.rightPad.SetScrollDirection(m_profile.rightPad.scrollDir);
     slot.leftPad.SetScrollSpeed(m_profile.leftPad.scrollSpeed);
     slot.rightPad.SetScrollSpeed(m_profile.rightPad.scrollSpeed);
+    slot.leftPad.SetSmoothing(m_profile.leftPad.smoothing);
+    slot.rightPad.SetSmoothing(m_profile.rightPad.smoothing);
     slot.leftPad.SetDiagonals(m_profile.leftPad.diagonals);
     slot.rightPad.SetDiagonals(m_profile.rightPad.diagonals);
     // The virtual controller reads pad modes straight off the profile it is
@@ -1534,6 +1537,9 @@ void ControllerManager::ReadLoop(Slot* slot) {
         }
 
         if (n == 0) {
+            slot->leftPad.Settle();
+            slot->rightPad.Settle();
+
             if (!stalled
                     && std::chrono::steady_clock::now() - lastReport > kStallThreshold) {
                 stalled = true;

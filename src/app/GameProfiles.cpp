@@ -39,7 +39,7 @@ DWORD Packed(BackButtonAction a) {
 }
 
 // One pad's values. Named rather than spelled out twice because the two pads
-// carry the same twelve settings and only the prefix differs, and a
+// carry the same settings and only the prefix differs, and a
 // copy-pasted second copy is where a left-pad name ends up reading a
 // right-pad value.
 void ReadPad(HKEY key, const wchar_t* prefix, TrackpadSettings& pad) {
@@ -53,6 +53,8 @@ void ReadPad(HKEY key, const wchar_t* prefix, TrackpadSettings& pad) {
     pad.scrollDir = ScrollDirectionFromDword(ReadDw(key, name(L"ScrollDir").c_str(), 0));
     // Zero means absent, which ScrollSpeedFromDword reads as the default.
     pad.scrollSpeed = ScrollSpeedFromDword(ReadDw(key, name(L"ScrollSpeed").c_str(), 0));
+    // Zero is off here, so absent has to be told apart from it.
+    pad.smoothing = ClampSmoothing(ReadDw(key, name(L"Smoothing").c_str(), kSmoothingDefault));
     // Absent from every profile written before the directional modes existed.
     // The defaults match TrackpadSettings' own, so those profiles read back as
     // an unconfigured directional pad rather than a broken one.
@@ -71,6 +73,7 @@ void WritePad(HKEY key, const wchar_t* prefix, const TrackpadSettings& pad) {
     WriteDw(key, name(L"Click").c_str(),     pad.click.Pack());
     WriteDw(key, name(L"ScrollDir").c_str(), static_cast<DWORD>(pad.scrollDir));
     WriteDw(key, name(L"ScrollSpeed").c_str(), pad.scrollSpeed);
+    WriteDw(key, name(L"Smoothing").c_str(), pad.smoothing);
     WriteDw(key, name(L"Touch").c_str(),     pad.touch.Pack());
     WriteDw(key, name(L"Up").c_str(),        pad.up.Pack());
     WriteDw(key, name(L"Down").c_str(),      pad.down.Pack());

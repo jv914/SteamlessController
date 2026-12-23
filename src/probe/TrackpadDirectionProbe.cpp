@@ -800,6 +800,72 @@ int RunChecks() {
               "the default sits inside the range");
     }
 
+    // Pointer smoothing. The filter takes its own elapsed time, so these run
+    // on an exact 4ms report interval rather than on the wall clock.
+    printf("\nPointer smoothing\n");
+    {
+        Check(ClampSmoothing(0) == 0, "zero stays zero - it means off");
+        Check(ClampSmoothing(0xFFFFFFFFu) == kSmoothingMax,
+              "a nonsense DWORD clamps to the maximum");
+
+        float x = 0.0f, y = 0.0f;
+        PointerSmoother off;
+        off.SetTimeConstantMs(SmoothingTimeConstantMs(0));
+        off.Step(3.5f, -2.25f, 4.0f, x, y);
+        Check(x == 3.5f && y == -2.25f && off.Idle(), "off passes movement straight through");
+
+        for (uint32_t pct : { 5u, kSmoothingDefault, kSmoothingMax }) {
+            char label[96];
+            PointerSmoother s;
+            s.SetTimeConstantMs(SmoothingTimeConstantMs(pct));
+
+            // A swipe, then the finger gone.
+            float sent = 0.0f;
+            bool  overshot = false;
+            for (int i = 0; i < 50; ++i) {
+                s.Step(2.0f, 0.0f, 4.0f, x, y);
+                sent += x;
+            }
+            const float behind = 100.0f - sent;
+            int settle = 0;
+            while (!s.Idle() && settle < 1000) {
+                s.Step(0.0f, 0.0f, 4.0f, x, y);
+                sent += x;
+                overshot = overshot || x < 0.0f;
+                ++settle;
+            }
+            snprintf(label, sizeof(label), "%u%%: a swipe trails, then arrives in full", pct);
+            Check(behind > 0.0f && s.Idle() && !overshot
+                      && std::fabs(sent - 100.0f) < 0.01f, label);
+
+            // A tremor of a pixel either way on every other report.
+            float at = 0.0f, lo = 0.0f, hi = 0.0f;
+            s.Reset();
+            for (int i = 0; i < 400; ++i) {
+                s.Step(i % 2 ? -1.0f : 1.0f, 0.0f, 4.0f, x, y);
+                at += x;
+                if (i >= 200) {
+                    lo = i == 200 ? at : (std::min)(lo, at);
+                    hi = i == 200 ? at : (std::max)(hi, at);
+                }
+            }
+            snprintf(label, sizeof(label), "%u%%: jitter shrinks (1.00px to %.2fpx)",
+                     pct, static_cast<double>(hi - lo));
+            Check(hi - lo < 0.5f, label);
+        }
+
+        // Same finger, same time, different report rates.
+        PointerSmoother fast, slow;
+        fast.SetTimeConstantMs(20.0f);
+        slow.SetTimeConstantMs(20.0f);
+        float fastAt = 0.0f, slowAt = 0.0f;
+        fast.Step(50.0f, 0.0f, 0.0f, x, y);
+        slow.Step(50.0f, 0.0f, 0.0f, x, y);
+        for (int i = 0; i < 4; ++i) { fast.Step(0.0f, 0.0f, 4.0f, x, y); fastAt += x; }
+        slow.Step(0.0f, 0.0f, 16.0f, x, y); slowAt = x;
+        Check(std::fabs(fastAt - slowAt) < 0.01f, "the report rate does not change the feel");
+    }
+
     // Scroll normalisation (#95). A machine's lines-per-notch setting
     // multiplies every wheel event we send, so identical injection scrolls a
     // different distance on two machines — which is how a scroll-is-far-too-
